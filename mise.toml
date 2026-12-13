@@ -1,0 +1,20 @@
+[tools]
+java = "21"
+
+[tasks.infra]
+description = "Запустить PostgreSQL и Redis"
+run = "docker compose up -d --wait"
+
+[tasks.dev]
+description = "Запустить Spring Boot"
+depends = ["infra"]
+run = "./gradlew bootRun"
+
+[tasks.build]
+description = "Собрать проект и запустить тесты"
+depends = ["infra"]
+run = "./gradlew build"
+
+[tasks.down]
+description = "Остановить контейнеры"
+run = "docker compose down"
