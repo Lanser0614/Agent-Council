@@ -1,0 +1,33 @@
+name: Spring Boot
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: council_test
+          POSTGRES_USER: council_test
+          POSTGRES_PASSWORD: test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U council_test -d council_test"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run backend build against PostgreSQL
+        env:
+          COUNCIL_TEST_URL: jdbc:postgresql://127.0.0.1:5432/council_test
+          COUNCIL_TEST_USER: council_test
+          COUNCIL_TEST_PASSWORD: test_only
+        run: ./gradlew --no-daemon build

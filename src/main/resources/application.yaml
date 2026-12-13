@@ -1,3 +1,6 @@
+server:
+  address: 127.0.0.1
+
 spring:
   application:
     name: Agent Council
@@ -5,15 +8,18 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/agent_council}
     username: ${SPRING_DATASOURCE_USERNAME:agent_council}
     password: ${SPRING_DATASOURCE_PASSWORD:local_dev_password}
-
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
-
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
 
-  data:
-    redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
+security:
+  jwt:
+    secret: ${JWT_SECRET:}
+council:
+  projects-root: ${COUNCIL_PROJECTS_ROOT:.}
+  admin:
+    username: ${COUNCIL_ADMIN_USERNAME:admin}
+    password: ${COUNCIL_ADMIN_PASSWORD:MyPassword123!}

@@ -1,8 +1,9 @@
 [tools]
 java = "21"
+node = "22"
 
 [tasks.infra]
-description = "Запустить PostgreSQL и Redis"
+description = "Запустить PostgreSQL"
 run = "docker compose up -d --wait"
 
 [tasks.dev]
@@ -21,5 +22,7 @@ run = "docker compose down"
 
 [tasks.test]
 description = "Run test"
-depends = ["infra"]
 run = "./gradlew test"
+
+[tasks.ui]
+run = "cd frontend && npm ci && npm run dev"

@@ -28,22 +28,5 @@ services:
     labels:
       org.springframework.boot.ignore: 'true'
 
-  redis:
-    image: 'redis/redis-stack:latest'
-    environment:
-      REDIS_ARGS: '--appendonly yes'
-    labels:
-      - "org.springframework.boot.service-connection=redis"
-    ports:
-      - '127.0.0.1:6379:6379'
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
 volumes:
   postgres_data:
-  redis_data:

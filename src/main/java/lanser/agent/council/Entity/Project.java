@@ -1,4 +1,4 @@
-package lanser.agent.council.Entity;
+package lanser.agent.council.entity;
 
 import jakarta.persistence.*;
 
@@ -15,12 +15,15 @@ public class Project {
     @Column(nullable = false, length = 200)
     private String name;
 
-    @Column(name = "project_path", nullable = false)
+    @Column(name = "project_path")
     private String projectPath;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+
+    @Column(name = "owner_id", updatable = false)
+    private Long ownerId;
 
     public Long getId() {
         return id;
@@ -36,5 +39,17 @@ public class Project {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    protected Project() {}
+    public Project(Long ownerId, String name, String projectPath) {
+        this.ownerId = ownerId;
+        this.name = name;
+        this.projectPath = projectPath;
+    }
+
+    @PrePersist
+    protected void beforeInsert() {
+        if (createdAt == null) { createdAt = Instant.now(); }
     }
 }
