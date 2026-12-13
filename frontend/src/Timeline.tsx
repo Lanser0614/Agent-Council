@@ -12,7 +12,8 @@ import python from 'highlight.js/lib/languages/python'
 import yaml from 'highlight.js/lib/languages/yaml'
 import 'highlight.js/styles/github-dark.css'
 import { Check, Copy, Info, LoaderCircle, MessagesSquare, UserRound } from 'lucide-react'
-import { agentNames, type Discussion, type Message } from './api'
+import { duration } from './AgentStatus'
+import { agentNames, currentRun, hasAnswer, type Discussion, type Message } from './api'
 import { AgentIcon } from './Controls'
 
 for (const [key, language] of Object.entries({ java, sql, php, json, typescript, bash, python, yaml }))
@@ -28,10 +29,11 @@ function Code({ children, className }: ComponentProps<'code'>) {
   return <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-function Vote({ text }: { text: string }) {
+function Vote({ text, cycle }: { text: string; cycle: number }) {
   let v
   try {
-    v = JSON.parse(text)
+    const block = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i.exec(text.trim())
+    v = JSON.parse(block?.[1] ?? text)
   } catch {
     return <RichText text={text} />
   }
@@ -44,11 +46,18 @@ function Vote({ text }: { text: string }) {
     ![...v.objections, ...v.risks].every((s) => typeof s === 'string')
   )
     return <RichText text={text} />
-  const agree = v.position === 'AGREE' && v.objections.length === 0
+  const versionMatches = v.proposalVersion === cycle
+  const agree = v.position === 'AGREE' && v.objections.length === 0 && versionMatches && !!v.summary.trim()
   return (
     <>
       <b className={agree ? 'positive' : 'warning'}>
-        {agree ? 'Согласен с предложением' : 'Есть возражения'}
+        {agree
+          ? 'Согласен с предложением'
+          : v.objections.length || v.position === 'DISAGREE'
+            ? 'Есть возражения'
+            : !versionMatches
+              ? 'Версия предложения не совпадает'
+              : 'Нет резюме'}
       </b>
       <RichText text={v.summary} />
       {v.objections.length > 0 && (
@@ -88,7 +97,7 @@ const RichText = memo(function RichText({ text }: { text: string }) {
   )
 })
 
-const Entry = memo(function Entry({ message }: { message: Message }) {
+const Entry = memo(function Entry({ message, elapsed }: { message: Message; elapsed?: string }) {
   const [copy, setCopy] = useState<'ok' | 'failed' | null>(null)
   const agent = message.agent
   const user = message.authorType === 'USER'
@@ -114,6 +123,7 @@ const Entry = memo(function Entry({ message }: { message: Message }) {
           <time title={new Date(message.createdAt).toLocaleString('ru-RU')}>
             {clock.format(new Date(message.createdAt))}
           </time>
+          {elapsed && <small title="Время ответа">· {elapsed}</small>}
           <button
             className="icon copy"
             aria-label="Скопировать сообщение"
@@ -136,7 +146,11 @@ const Entry = memo(function Entry({ message }: { message: Message }) {
           <p className="question">{message.text}</p>
         ) : (
           <div className="markdown">
-            {message.roundNumber === 3 ? <Vote text={message.text} /> : <RichText text={message.text} />}
+            {message.roundNumber === 3 ? (
+              <Vote text={message.text} cycle={message.cycle} />
+            ) : (
+              <RichText text={message.text} />
+            )}
           </div>
         )}
       </div>
@@ -149,6 +163,9 @@ export function Timeline({ messages, d }: { messages: Message[]; d: Discussion }
   const follow = useRef(true)
   const [unread, setUnread] = useState(false)
   const last = messages.at(-1)
+  const pending = d.agents.filter(
+    (agent) => !currentRun(d, agent)?.finishedAt && !hasAnswer(d, messages, agent),
+  )
   useEffect(() => {
     const box = scroll.current!
     if (follow.current || last?.authorType === 'USER') box.scrollTop = box.scrollHeight
@@ -175,6 +192,12 @@ export function Timeline({ messages, d }: { messages: Message[]; d: Discussion }
           )}
           {messages.map((m, i) => {
             const before = messages[i - 1]
+            const run =
+              m.cycle === d.cycle &&
+              m.agent &&
+              d.runs?.find((item) => item.agent === m.agent && item.roundNumber === m.roundNumber)
+            const elapsed =
+              run && run.finishedAt ? duration(run.startedAt, Date.parse(run.finishedAt)) : undefined
             const newRound =
               m.roundNumber > 0 && (before?.roundNumber !== m.roundNumber || before?.cycle !== m.cycle)
             return (
@@ -184,15 +207,15 @@ export function Timeline({ messages, d }: { messages: Message[]; d: Discussion }
                     {m.cycle > 1 ? 'Цикл ' + m.cycle + ' · ' : ''}Раунд {m.roundNumber}
                   </div>
                 )}
-                <Entry message={m} />
+                <Entry message={m} elapsed={elapsed} />
               </div>
             )
           })}
-          {d.status === 'IN_PROGRESS' && (
+          {d.status === 'IN_PROGRESS' && pending.length > 0 && (
             <div className="working" role="status">
               <LoaderCircle className="spin" size={17} />
-              {d.agents.length === 1 ? 'Агент готовит ответ' : 'Агенты готовят ответы'} · Раунд{' '}
-              {d.roundNumber}
+              {pending.length === 1 ? agentNames[pending[0]] + ' готовит ответ' : 'Агенты готовят ответы'} ·
+              Раунд {d.roundNumber}
             </div>
           )}
         </div>

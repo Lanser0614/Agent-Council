@@ -5,6 +5,7 @@ import lanser.agent.council.agent.AgentProvider;
 import lanser.agent.council.agent.AgentType;
 import lanser.agent.council.discussion.CouncilApi.DiscussionView;
 import lanser.agent.council.project.ProjectPaths;
+import lanser.agent.council.instructions.AgentConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,8 +35,9 @@ public class DiscussionRunner {
     }
 
     public synchronized DiscussionView start(long owner, long id, boolean resume) {
-        var view = store.begin(owner, id, resume, active.size() >= 2);
-        var thread = Thread.ofVirtual().name("discussion-" + id).unstarted(() -> run(owner, view));
+        var start = store.begin(owner, id, resume, active.size() >= 2);
+        var view = start.view();
+        var thread = Thread.ofVirtual().name("discussion-" + id).unstarted(() -> run(owner, view, start.instructions()));
         active.put(id, thread);
         thread.start();
         return view;
@@ -48,15 +50,15 @@ public class DiscussionRunner {
         return view;
     }
 
-    private void run(long owner, DiscussionView view) {
+    private void run(long owner, DiscussionView view, AgentConfig.Context instructions) {
         long id = view.id();
         try {
             while (view.status() == IN_PROGRESS && !Thread.currentThread().isInterrupted()) {
                 var round = store.snapshot(owner, id, view.version());
                 if (round == null) break;
-                var replies = ask(round);
+                ask(owner, id, round, instructions.text());
                 if (Thread.currentThread().isInterrupted()) break;
-                view = store.finish(owner, id, round, replies);
+                view = store.finish(owner, id, round, instructions.skills());
                 if (view.version() != round.version() + 1) break;
             }
         } catch (InterruptedException e) {
@@ -71,34 +73,34 @@ public class DiscussionRunner {
         }
     }
 
-    private Map<AgentType, Reply> ask(Round round) throws InterruptedException, ExecutionException {
+    private void ask(long owner, long id, Round round, String instructions) throws InterruptedException, ExecutionException {
         var directory = paths.resolve(round.directory());
-        var replies = new EnumMap<AgentType, Reply>(AgentType.class);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var jobs = new EnumMap<AgentType, Future<Reply>>(AgentType.class);
+            var jobs = new EnumMap<AgentType, Future<Void>>(AgentType.class);
             for (var agent : round.agents()) {
                 jobs.put(agent, pool.submit(() -> {
+                    Reply reply;
                     slots.acquire();
                     try {
-                        var answer = providers.get(agent).execute(directory, round.prompt(agent));
-                        if (answer.isBlank() || answer.length() > 48000) {
-                            return new Reply("Ответ пуст или слишком велик.", false);
-                        }
-                        return new Reply(answer, true);
+                        var answer = providers.get(agent).execute(directory, round.prompt(agent, instructions));
+                        reply = answer.isBlank() || answer.length() > 48000
+                                ? new Reply("Ответ пуст или слишком велик.", false)
+                                : new Reply(answer, true);
                     } catch (IllegalStateException e) {
-                        return new Reply(e.getMessage(), false);
+                        reply = new Reply(e.getMessage(), false);
                     } finally {
                         slots.release();
                     }
+                    if (!Thread.currentThread().isInterrupted()) store.recordReply(owner, id, round, agent, reply);
+                    return null;
                 }));
             }
             try {
-                for (var job : jobs.entrySet()) replies.put(job.getKey(), job.getValue().get());
+                for (var job : jobs.values()) job.get();
             } finally {
                 jobs.values().forEach(job -> job.cancel(true));
             }
         }
-        return replies;
     }
 
     @PreDestroy

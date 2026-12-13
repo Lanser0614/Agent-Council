@@ -19,6 +19,7 @@ class CodexCliTest {
         Path executable = Files.writeString(folder.resolve("fake codex"), """
                 #!/bin/sh
                 set -eu
+                test -z "${ANTHROPIC_API_KEY+x}" || exit 2
                 if test "$*" = "login status"; then
                   cat status >&2
                   exit 0

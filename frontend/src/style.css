@@ -1463,3 +1463,158 @@ small {
     height: 48px;
   }
 }
+
+/* CLI availability and the current round */
+.agent-check {
+  flex: none;
+  gap: 13px;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.agent-check span,
+.check-row,
+.room-heading > .agent-progress,
+.agent-progress > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-check i {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.check-row {
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.check-row p {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.room-heading > .agent-progress {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 12px;
+}
+.agent-progress svg {
+  width: 14px;
+  height: 14px;
+}
+.agent-progress strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-progress time {
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.ready { color: var(--accent); }
+.pending { color: var(--amber); }
+.unknown { color: var(--dim); }
+.failed { color: var(--danger); }
+@media (max-width: 540px) {
+  .agent-check {
+    padding: 0 5px;
+    font-size: 11px;
+    gap: 8px;
+  }
+  .agent-check span { gap: 4px; }
+  .connection { margin: 0 3px; }
+  .room-heading > .agent-progress { gap: 5px 12px; }
+}
+
+/* Project instructions */
+.configure-project {
+  background: transparent;
+  color: var(--sub);
+  border-color: transparent;
+  justify-content: flex-start;
+  margin: -8px 0 8px;
+  padding-inline: 10px;
+  gap: 10px;
+}
+.config-project {
+  margin-top: -12px;
+  font-size: 13px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.agent-settings {
+  display: grid;
+  gap: 15px;
+}
+.agent-settings label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 23px;
+  cursor: pointer;
+}
+.agent-settings input[type='checkbox'] {
+  flex: none;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.agent-settings input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.agent-settings > label {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.agent-settings > div > small {
+  display: block;
+  margin: 2px 0 0 26px;
+}
+.skill-search {
+  margin-bottom: 7px;
+}
+.skill-list {
+  max-height: min(25vh, 190px);
+  overflow-y: auto;
+  border-radius: 9px;
+  background: var(--rail);
+  padding: 6px;
+}
+.skill-list label {
+  padding: 7px;
+  font-size: 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.skill-list label:hover { background: var(--raised); }
+.applied-skills > div {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.applied-skills small { display: block; }
+.skill-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.agent-settings .skill-tags { margin-left: 26px; }
+.skill-tags span {
+  color: var(--accent);
+  background: var(--tint);
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}

@@ -19,7 +19,37 @@ export interface Project {
   name: string
   projectPath: string
 }
+export interface AgentSettings {
+  enabled: boolean
+  globalRules: boolean
+  projectRules: boolean
+  detectStack: boolean
+  autoSkills: boolean
+  manualSkills: string[]
+}
+export interface AgentConfig {
+  settings: AgentSettings
+  serverEnabled: boolean
+  globalAvailable: boolean
+  projectFiles: string[]
+  stack: Record<string, string>
+  availableSkills: string[]
+}
+export interface AgentStatus {
+  agent: Agent
+  ready: boolean
+  detail: string
+}
+export interface AgentRun {
+  skills?: string[] | null
+  roundNumber: number
+  agent: Agent
+  startedAt: string
+  finishedAt: string | null
+  error: string | null
+}
 export interface Discussion {
+  runs?: AgentRun[]
   id: number
   projectId: number
   title: string
@@ -42,6 +72,20 @@ export interface Message {
   cycle: number
   createdAt: string
 }
+export function currentRun(d: Discussion, agent: Agent) {
+  return d.runs?.find((run) => run.agent === agent && run.roundNumber === d.roundNumber)
+}
+
+export function hasAnswer(d: Discussion, messages: Message[], agent: Agent) {
+  const run = currentRun(d, agent)
+  if (run) return !!run.finishedAt && !run.error
+  // Old discussions have messages but no execution timings.
+  return messages.some(
+    (m) =>
+      m.authorType === 'AGENT' && m.agent === agent && m.cycle === d.cycle && m.roundNumber === d.roundNumber,
+  )
+}
+
 export interface Decision {
   id: number
   outcome: Outcome
@@ -143,6 +187,12 @@ export function api(token: string, expire: () => void) {
     login: (username: string, password: string) =>
       request<{ accessToken: string; expiresIn: number }>('/api/auth/login', 'POST', { username, password }),
     me: (signal: AbortSignal) => request<User>('/api/auth/me', 'GET', undefined, signal),
+    agentStatus: (signal: AbortSignal) =>
+      request<AgentStatus[]>('/api/v1/agents/status', 'GET', undefined, signal),
+    agentConfig: (id: number, signal: AbortSignal) =>
+      request<AgentConfig>(projects + '/' + id + '/agent-config', 'GET', undefined, signal),
+    saveAgentConfig: (id: number, settings: AgentSettings) =>
+      request<AgentConfig>(projects + '/' + id + '/agent-config', 'PUT', settings),
     projects: (signal: AbortSignal) => pages<Project>(projects, signal),
     createProject: (name: string, projectPath: string) =>
       request<Project>(projects, 'POST', { name, projectPath }),

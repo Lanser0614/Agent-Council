@@ -1,6 +1,7 @@
 package lanser.agent.council.entity;
 
 import jakarta.persistence.*;
+import lanser.agent.council.instructions.AgentSettings;
 
 import java.time.Instant;
 
@@ -25,6 +26,12 @@ public class Project {
     @Column(name = "owner_id", updatable = false)
     private Long ownerId;
 
+    @Embedded
+    private AgentSettings agentSettings;
+
+    public AgentSettings getAgentSettings() { return agentSettings; }
+    public void setAgentSettings(AgentSettings settings) { agentSettings = settings; }
+
     public Long getId() {
         return id;
     }
@@ -42,7 +49,8 @@ public class Project {
     }
 
     protected Project() {}
-    public Project(Long ownerId, String name, String projectPath) {
+    public Project(Long ownerId, String name, String projectPath, AgentSettings settings) {
+        this.agentSettings = settings;
         this.ownerId = ownerId;
         this.name = name;
         this.projectPath = projectPath;

@@ -14,9 +14,20 @@ import {
   Square,
   X,
 } from 'lucide-react'
-import { agentNames, outcomes, statuses, type Action, type Client, type Detail, type Discussion } from './api'
+import {
+  agentNames,
+  hasAnswer,
+  outcomes,
+  statuses,
+  type Action,
+  type Client,
+  type Detail,
+  type Discussion,
+} from './api'
 import { Agents, DecisionForm, Modal, AgentIcon } from './Controls'
 import { useDraft } from './live'
+import { AppliedSkills } from './AgentConfig'
+import { AgentProgress } from './AgentStatus'
 import { Timeline } from './Timeline'
 
 interface Props {
@@ -37,6 +48,8 @@ export function DiscussionRoom({ detail, client, busy, run, draft, panel, toggle
   const open = d.status === 'OPEN'
   const waiting = d.status === 'WAITING_FOR_DECISION'
   const active = d.status === 'IN_PROGRESS'
+  const missing =
+    waiting && d.agents.length === 2 ? d.agents.filter((agent) => !hasAnswer(d, messages, agent)) : []
   const failed = d.status === 'FAILED'
   const paused = d.status === 'PAUSED'
   const editable = open || paused
@@ -74,6 +87,7 @@ export function DiscussionRoom({ detail, client, busy, run, draft, panel, toggle
             )}
           </div>
           <h1>{d.title}</h1>
+          <AgentProgress d={d} messages={messages} />
         </div>
         <Timeline messages={messages} d={d} />
         <div className="dock">
@@ -136,6 +150,12 @@ export function DiscussionRoom({ detail, client, busy, run, draft, panel, toggle
                 Отменить
               </button>
             )}
+            {missing.length === 1 && (
+              <button disabled={busy} onClick={() => action('resume')}>
+                <Play />
+                Повторить · {agentNames[missing[0]]}
+              </button>
+            )}
             {waiting && (
               <button className="primary" disabled={busy} onClick={() => setModal('decision')}>
                 <FileCheck2 />
@@ -188,6 +208,7 @@ export function DiscussionRoom({ detail, client, busy, run, draft, panel, toggle
               />
             </section>
             <Rounds d={d} />
+            <AppliedSkills discussion={d} />
             <section className="facts">
               <div>
                 <span>Создано</span>

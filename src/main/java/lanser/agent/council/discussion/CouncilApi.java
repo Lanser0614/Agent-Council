@@ -2,6 +2,7 @@ package lanser.agent.council.discussion;
 
 import jakarta.validation.constraints.*;
 import lanser.agent.council.agent.AgentType;
+import lanser.agent.council.entity.AgentRun;
 import lanser.agent.council.entity.Discussion;
 import lanser.agent.council.entity.Message;
 import lanser.agent.council.entity.Project;
@@ -34,13 +35,26 @@ public final class CouncilApi {
         }
     }
 
+    public record RunView(AgentType agent, int roundNumber, Instant startedAt, Instant finishedAt, String error,
+                          List<String> skills) {
+        static RunView from(AgentRun run) {
+            return new RunView(run.getAgent(), run.getRoundNumber(), run.getStartedAt(), run.getFinishedAt(),
+                    run.getError(), run.getSkillNames());
+        }
+    }
+
     public record DiscussionView(long id, long projectId, String title, DiscussionStatus status,
                                  Set<AgentType> agents, int roundNumber, int maxRounds, int cycle,
-                                 boolean consensus, long version, Instant createdAt, Instant updatedAt) {
+                                 boolean consensus, long version, Instant createdAt, Instant updatedAt,
+                                 List<RunView> runs) {
         public static DiscussionView from(Discussion d) {
+            return from(d, List.of());
+        }
+
+        static DiscussionView from(Discussion d, List<AgentRun> runs) {
             return new DiscussionView(d.getId(), d.getProject().getId(), d.getTitle(), d.getStatus(),
                     d.getAgents(), d.getRoundNumber(), d.getMaxRounds(), d.getCycle(), d.isConsensus(),
-                    d.getVersion(), d.getCreatedAt(), d.getUpdatedAt());
+                    d.getVersion(), d.getCreatedAt(), d.getUpdatedAt(), runs.stream().map(RunView::from).toList());
         }
     }
 

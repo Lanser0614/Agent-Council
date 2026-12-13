@@ -5,3 +5,9 @@ databaseChangeLog:
   - include:
       file: changes/002-council.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/003-agent-runs.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/004-agent-config.sql
+      relativeToChangelogFile: true

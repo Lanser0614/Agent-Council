@@ -79,8 +79,9 @@ public class Discussion {
         status = PAUSED;
     }
 
-    public void resume() {
-        require(PAUSED, FAILED);
+    public void resume(int answers) {
+        if (answers > 0 && answers < agents.size()) require(PAUSED, FAILED, WAITING_FOR_DECISION);
+        else require(PAUSED, FAILED);
         status = IN_PROGRESS;
     }
 

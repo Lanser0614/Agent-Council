@@ -25,6 +25,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +39,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.username=${COUNCIL_TEST_USER:sa}",
         "spring.datasource.password=${COUNCIL_TEST_PASSWORD:}",
         "council.admin.username=admin", "council.admin.password=local-test-password",
+        "council.agent-config.enabled=true", "council.agent-config.auto-detect=true",
+        "council.agent-config.path=src/test/resources/agent-config",
         "council.projects-root=.", "security.jwt.secret="
 })
 @ActiveProfiles("test")
@@ -84,6 +87,65 @@ class AgentCouncilApplicationTests {
                 "firstMessage", "Как хранить решения?"));
         assertEquals("OPEN", d.get("status").asString());
         return DISCUSSIONS + "/" + d.get("id").asLong();
+    }
+
+    @Test
+    void detectsStackAndQuestionAndKeepsSkillsAcrossResume() throws Exception {
+        String endpoint = PROJECTS + "/" + project + "/agent-config";
+        var preview = call(get(endpoint), 200, null);
+        assertEquals("jvm-spring-engineering", preview.at("/stack/JVM").asString());
+        assertEquals("typescript-engineering", preview.at("/stack/TypeScript").asString());
+        assertTrue(preview.at("/settings/enabled").asBoolean());
+        var path = createDiscussion();
+        call(post(path + "/messages"), 201, Map.of("text", "Ревью PostgreSQL"));
+        agents.failing = Set.of(AgentType.CLAUDE);
+        call(post(path + "/start"), 202, null);
+        await(path, "WAITING_FOR_DECISION");
+        agents.failing = Set.of();
+        call(post(path + "/resume"), 202, null);
+        var result = await(path, "WAITING_FOR_DECISION");
+        assertEquals(7, agents.prompts.size());
+        for (var prompt : agents.prompts) {
+            for (var marker : List.of("fixture global", "fixture review", "fixture database", "fixture jvm", "fixture ts")) {
+                assertTrue(prompt.contains(marker), marker);
+            }
+            assertTrue(prompt.contains("Agent Council is a local web application"));
+        }
+        for (var run : result.get("runs")) assertEquals(4, run.get("skills").size());
+        assertFalse(result.toString().contains("fixture"));
+    }
+
+    @Test
+    void persistsManualSelectionPerProjectAndRejectsUnknownNames() throws Exception {
+        var path = createDiscussion();
+        String endpoint = PROJECTS + "/" + project + "/agent-config";
+        var settings = json.createObjectNode().put("enabled", true).put("projectRules", false)
+                .put("globalRules", false).put("autoSkills", false).put("detectStack", true);
+        for (String name : List.of("../etc", "unknown-skill")) {
+            settings.putArray("manualSkills").add(name);
+            call(put(endpoint), 400, settings);
+        }
+        settings.putArray("manualSkills").add("engineering-review");
+        call(put(endpoint), 200, settings);
+        var saved = call(get(endpoint), 200, null).get("settings");
+        assertEquals(settings, saved);
+        var other = call(post(PROJECTS), 201, Map.of("name", "Other", "projectPath", ".")).get("id").asLong();
+        assertTrue(call(get(PROJECTS + "/" + other + "/agent-config"), 200, null).at("/settings/autoSkills").asBoolean());
+        call(post(path + "/start"), 202, null);
+        for (var run : await(path, "WAITING_FOR_DECISION").get("runs")) {
+            assertEquals(1, run.get("skills").size());
+            assertEquals("engineering-review", run.at("/skills/0").asString());
+        }
+        for (var prompt : agents.prompts) {
+            assertTrue(prompt.contains("fixture review"));
+            assertFalse(prompt.contains("fixture global"));
+            assertFalse(prompt.contains("fixture jvm"));
+            assertFalse(prompt.contains("Agent Council is a local web application"));
+        }
+        users.save(new User("other-config-owner", encoder.encode("local-test-password")));
+        token = login("other-config-owner");
+        call(get(endpoint), 404, null);
+        call(put(endpoint), 404, settings);
     }
 
     @Test
@@ -140,6 +202,11 @@ class AgentCouncilApplicationTests {
         var view = await(path, "WAITING_FOR_DECISION");
         assertTrue(view.get("consensus").asBoolean());
         assertEquals(6, agents.calls.get());
+        assertEquals(6, view.get("runs").size());
+        for (var run : view.get("runs")) {
+            assertTrue(run.hasNonNull("finishedAt"));
+            assertFalse(run.hasNonNull("error"));
+        }
         assertEquals(7, call(get(path + "/messages"), 200, null).get("totalElements").asInt());
         call(post(path + "/decisions"), 409, Map.of("version", 0, "outcome", "APPROVE", "summary", "old"));
         var decision = Map.of("version", view.get("version").asLong(), "outcome", "APPROVE",
@@ -184,6 +251,53 @@ class AgentCouncilApplicationTests {
         assertFalse(result.get("consensus").asBoolean());
         assertEquals(4, agents.calls.get());
         assertTrue(call(get(path + "/messages"), 200, null).toString().contains("CODEX initial"));
+    }
+
+    @Test
+    void checksBothLoginsWithoutAskingModels() throws Exception {
+        var status = call(get("/api/v1/agents/status"), 200, null);
+        assertEquals(2, status.size());
+        assertTrue(status.at("/0/ready").asBoolean());
+        assertTrue(status.at("/1/ready").asBoolean());
+        assertEquals(0, agents.calls.get());
+        token = null;
+        call(get("/api/v1/agents/status"), 401, null);
+    }
+
+    @Test
+    void publishesFirstAnswerWhileClaudeRunsAndRetriesOnlyMissingAnswer() throws Exception {
+        var path = createDiscussion();
+        agents.slowClaude = true;
+        agents.entered = new CountDownLatch(1);
+        agents.release = new CountDownLatch(1);
+        agents.failing = Set.of(AgentType.CLAUDE);
+        call(post(path + "/start"), 202, null);
+        try {
+            assertTrue(agents.entered.await(2, TimeUnit.SECONDS));
+            for (int i = 0; i < 80; i++) {
+                if (call(get(path + "/messages"), 200, null).get("totalElements").asInt() == 2) break;
+                Thread.sleep(25);
+            }
+            var live = call(get(path), 200, null);
+            assertEquals("IN_PROGRESS", live.get("status").asString());
+            assertEquals("CODEX initial", call(get(path + "/messages"), 200, null).at("/content/1/text").asString());
+            assertEquals(2, live.get("runs").size());
+            for (var run : live.get("runs")) {
+                assertTrue(run.get("startedAt").isString());
+                assertEquals("CODEX".equals(run.get("agent").asString()), run.hasNonNull("finishedAt"));
+            }
+        } finally {
+            agents.release.countDown();
+        }
+        var partial = await(path, "WAITING_FOR_DECISION");
+        assertTrue(partial.get("runs").toString().contains("limit"));
+        agents.failing = Set.of();
+        call(post(path + "/resume"), 202, null);
+        var complete = await(path, "WAITING_FOR_DECISION");
+        assertTrue(complete.get("consensus").asBoolean());
+        assertEquals(7, agents.calls.get());
+        assertEquals(8, call(get(path + "/messages"), 200, null).get("totalElements").asInt());
+        call(post(path + "/resume"), 409, null);
     }
 
     @Test

@@ -24,12 +24,18 @@ public class CodexCli implements AgentProvider {
     public AgentType type() { return AgentType.CODEX; }
 
     @Override
-    public String execute(Path directory, String prompt) {
+    public String check(Path directory) {
         var status = CliProcess.run(directory, List.of(executable, "login", "status"),
                 "", Duration.ofSeconds(10), true);
         if (status.exitCode() != 0 || status.text().lines().noneMatch("Logged in using ChatGPT"::equals)) {
             throw new IllegalStateException("Codex не подтвердил вход через ChatGPT. Выполните codex login.");
         }
+        return "Вход через ChatGPT подтверждён";
+    }
+
+    @Override
+    public String execute(Path directory, String prompt) {
+        check(directory);
         var result = CliProcess.run(directory, List.of(executable, "exec", "--ignore-user-config",
                 "--ephemeral", "--sandbox", "read-only", "-c", "forced_login_method=\"chatgpt\"",
                 "--color", "never", "-"), prompt, timeout, false);

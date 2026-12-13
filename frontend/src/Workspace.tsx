@@ -17,9 +17,12 @@ import {
   X,
   CircleAlert,
   SquarePen,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { ApiError, statuses, type Client, type User } from './api'
 import { CreateDiscussion, Modal, ProjectForm } from './Controls'
+import { AgentConfigDialog } from './AgentConfig'
+import { AgentHealth } from './AgentStatus'
 import { DiscussionRoom } from './Discussion'
 import { ErrorContext, useLive } from './live'
 
@@ -47,6 +50,7 @@ export function Workspace({ client, user, token, logout }: Props) {
   const [panel, setPanel] = useState(() => window.innerWidth >= 1100)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [configure, setConfigure] = useState(false)
   const [newProject, setNewProject] = useState(false)
   const searchBox = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLDivElement>(null)
@@ -197,6 +201,20 @@ export function Workspace({ client, user, token, logout }: Props) {
               </div>
             )}
           </div>
+          {project && (
+            <button
+              className="configure-project"
+              disabled={busy}
+              onClick={() => {
+                setError('')
+                setMenu(false)
+                setNav(false)
+                setConfigure(true)
+              }}
+            >
+              <SlidersHorizontal /> Настройки агентов
+            </button>
+          )}
           <button className="primary new" onClick={() => choose(0)} disabled={!project || busy}>
             <SquarePen />
             Новое обсуждение
@@ -262,6 +280,7 @@ export function Workspace({ client, user, token, logout }: Props) {
               )}
               <strong>{selected ? 'Обсуждение' : project ? 'Новая тема' : 'Проекты'}</strong>
             </div>
+            <AgentHealth client={client} />
             <div
               className={'connection' + (connected ? ' online' : '')}
               title={
@@ -269,7 +288,7 @@ export function Workspace({ client, user, token, logout }: Props) {
               }
             >
               <i />
-              <span>{connected ? 'Подключено' : 'Переподключение'}</span>
+              <span>{connected ? 'Сервер' : 'Переподключение'}</span>
             </div>
             <button className="icon" aria-label="Обновить" title="Обновить" onClick={refresh}>
               <RefreshCw className={projects.isFetching ? 'spin' : ''} />
@@ -353,6 +372,14 @@ export function Workspace({ client, user, token, logout }: Props) {
             )}
           </div>
         </div>
+        {project && configure && (
+          <AgentConfigDialog
+            key={project.id}
+            client={client}
+            project={project}
+            close={() => setConfigure(false)}
+          />
+        )}
         {newProject && (
           <Modal
             title="Добавить проект"

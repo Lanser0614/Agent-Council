@@ -1,6 +1,8 @@
 package lanser.agent.council.discussion;
 
 import lanser.agent.council.agent.AgentType;
+import lanser.agent.council.instructions.AgentSettings;
+import org.springframework.beans.factory.annotation.Value;
 import lanser.agent.council.entity.*;
 import lanser.agent.council.project.ProjectPaths;
 import lanser.agent.council.repo.*;
@@ -23,9 +25,14 @@ public class CouncilService {
     private final MessageRepository messages;
     private final UserRepository users;
     private final ProjectPaths paths;
+    private final AgentRunRepository runs;
+    private final boolean detectStack;
 
     public CouncilService(ProjectRepository projects, DiscussionRepository discussions, ApplicationEventPublisher events,
-                          MessageRepository messages, UserRepository users, ProjectPaths paths) {
+                          MessageRepository messages, UserRepository users, ProjectPaths paths, AgentRunRepository runs,
+                          @Value("${council.agent-config.auto-detect}") boolean detectStack) {
+        this.detectStack = detectStack;
+        this.runs = runs;
         this.projects = projects;
         this.discussions = discussions;
         this.events = events;
@@ -44,7 +51,8 @@ public class CouncilService {
     @Transactional
     public ProjectView create(long owner, NewProject request) {
         var path = paths.resolve(request.projectPath());
-        return ProjectView.from(projects.save(new Project(owner, request.name().strip(), path.toString())));
+        return ProjectView.from(projects.save(new Project(owner, request.name().strip(), path.toString(),
+                AgentSettings.defaults(detectStack))));
     }
 
     public Results<ProjectView> projects(long owner, int page, int size) {
@@ -74,7 +82,8 @@ public class CouncilService {
     }
 
     public DiscussionView get(long owner, long id) {
-        return DiscussionView.from(discussions.findByIdAndProjectOwnerId(id, owner).orElseThrow());
+        var d = discussions.findByIdAndProjectOwnerId(id, owner).orElseThrow();
+        return DiscussionView.from(d, runs.findByDiscussionIdAndCycle(id, d.getCycle()));
     }
 
     @Transactional

@@ -19,7 +19,13 @@ security:
   jwt:
     secret: ${JWT_SECRET:}
 council:
-  projects-root: ${COUNCIL_PROJECTS_ROOT:.}
+  agent-config:
+    enabled: ${COUNCIL_AGENT_CONFIG_ENABLED:true}
+    auto-detect: ${COUNCIL_AGENT_CONFIG_AUTO_DETECT:true}
+    path: ${AGENT_CONFIG_PATH:${user.home}/Documents/agent-config}
+  claude:
+    auth-mode: ${COUNCIL_CLAUDE_AUTH_MODE:subscription}
+  projects-root: ${COUNCIL_PROJECTS_ROOT:/Users/doniyoranvarov/Documents/Bellissimo Projects}
   admin:
     username: ${COUNCIL_ADMIN_USERNAME:admin}
     password: ${COUNCIL_ADMIN_PASSWORD:MyPassword123!}

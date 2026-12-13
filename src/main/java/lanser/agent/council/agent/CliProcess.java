@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -20,10 +21,16 @@ final class CliProcess {
     record Result(int exitCode, String text) {}
 
     static Result run(Path directory, List<String> command, String input, Duration limit, boolean mergeError) {
+        return run(directory, command, input, limit, mergeError, Map.of());
+    }
+
+    static Result run(Path directory, List<String> command, String input, Duration limit,
+                      boolean mergeError, Map<String, String> extraEnvironment) {
         var builder = new ProcessBuilder(command).directory(directory.toFile());
         if (mergeError) builder.redirectErrorStream(true);
         else builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         builder.environment().keySet().retainAll(ENVIRONMENT);
+        builder.environment().putAll(extraEnvironment);
 
         try (var io = Executors.newVirtualThreadPerTaskExecutor()) {
             Process process = builder.start();
