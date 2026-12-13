@@ -18,3 +18,8 @@ run = "./gradlew build"
 [tasks.down]
 description = "Остановить контейнеры"
 run = "docker compose down"
+
+[tasks.test]
+description = "Run test"
+depends = ["infra"]
+run = "./gradlew test"

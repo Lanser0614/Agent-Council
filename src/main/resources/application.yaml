@@ -5,6 +5,14 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/agent_council}
     username: ${SPRING_DATASOURCE_USERNAME:agent_council}
     password: ${SPRING_DATASOURCE_PASSWORD:local_dev_password}
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
