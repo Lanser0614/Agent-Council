@@ -3,6 +3,7 @@ package lanser.agent.council.orchestration;
 import jakarta.annotation.PreDestroy;
 import lanser.agent.council.agent.AgentProvider;
 import lanser.agent.council.agent.AgentType;
+import lanser.agent.council.discussion.CouncilApi.MeetTurn;
 import lanser.agent.council.discussion.CouncilApi.DiscussionView;
 import lanser.agent.council.project.ProjectPaths;
 import lanser.agent.council.instructions.AgentConfig;
@@ -35,7 +36,18 @@ public class DiscussionRunner {
     }
 
     public synchronized DiscussionView start(long owner, long id, boolean resume) {
-        var start = store.begin(owner, id, resume, active.size() >= 2);
+        return launch(owner, id, resume, null);
+    }
+
+    public synchronized DiscussionView turn(long owner, long id, MeetTurn turn) {
+        return launch(owner, id, false, turn);
+    }
+
+    private DiscussionView launch(long owner, long id, boolean resume, MeetTurn turn) {
+        var previous = active.get(id);
+        var start = store.begin(owner, id, resume, previous == null && active.size() >= 2, turn);
+        // The replacement version is committed before the old job is interrupted.
+        if (previous != null) previous.interrupt();
         var view = start.view();
         var thread = Thread.ofVirtual().name("discussion-" + id).unstarted(() -> run(owner, view, start.instructions()));
         active.put(id, thread);
@@ -56,7 +68,7 @@ public class DiscussionRunner {
             while (view.status() == IN_PROGRESS && !Thread.currentThread().isInterrupted()) {
                 var round = store.snapshot(owner, id, view.version());
                 if (round == null) break;
-                ask(owner, id, round, instructions.text());
+                ask(owner, id, round, instructions.text(), view.meet());
                 if (Thread.currentThread().isInterrupted()) break;
                 view = store.finish(owner, id, round, instructions.skills());
                 if (view.version() != round.version() + 1) break;
@@ -73,7 +85,7 @@ public class DiscussionRunner {
         }
     }
 
-    private void ask(long owner, long id, Round round, String instructions) throws InterruptedException, ExecutionException {
+    private void ask(long owner, long id, Round round, String instructions, boolean meet) throws InterruptedException, ExecutionException {
         var directory = paths.resolve(round.directory());
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var jobs = new EnumMap<AgentType, Future<Void>>(AgentType.class);
@@ -82,7 +94,7 @@ public class DiscussionRunner {
                     Reply reply;
                     slots.acquire();
                     try {
-                        var answer = providers.get(agent).execute(directory, round.prompt(agent, instructions));
+                        var answer = providers.get(agent).execute(directory, round.prompt(agent, instructions, meet));
                         reply = answer.isBlank() || answer.length() > 48000
                                 ? new Reply("Ответ пуст или слишком велик.", false)
                                 : new Reply(answer, true);

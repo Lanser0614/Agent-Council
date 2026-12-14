@@ -8,6 +8,7 @@ export type Status =
   | 'PAUSED'
   | 'FAILED'
   | 'REJECTED'
+  | 'ENDED'
 export type Outcome = 'APPROVE' | 'REJECT' | 'REVISE'
 export type Action = 'start' | 'resume' | 'cancel' | 'pause'
 export interface User {
@@ -49,6 +50,7 @@ export interface AgentRun {
   error: string | null
 }
 export interface Discussion {
+  meet?: boolean
   runs?: AgentRun[]
   id: number
   projectId: number
@@ -99,6 +101,7 @@ export type DecisionInput = Pick<Decision, 'outcome' | 'summary' | 'risks' | 'al
   version: number
 }
 export type NewDiscussion = Pick<Discussion, 'title' | 'agents' | 'projectId' | 'maxRounds'> & {
+  meet?: boolean
   firstMessage?: string
 }
 interface Page<T> {
@@ -114,6 +117,7 @@ export const statuses: Record<Status, string> = {
   PAUSED: 'На паузе',
   FAILED: 'Ошибка',
   REJECTED: 'Отклонено',
+  ENDED: 'Встреча завершена',
 }
 export const agentNames: Record<Agent, string> = { CODEX: 'Codex', CLAUDE: 'Claude Code' }
 export const outcomes: Record<Outcome, string> = {
@@ -135,27 +139,36 @@ export function api(token: string, expire: () => void) {
   async function request<T>(url: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
     const headers = new Headers()
     if (token) headers.set('Authorization', 'Bearer ' + token)
-    if (body) headers.set('Content-Type', 'application/json')
+    if (body) headers.set('Content-Type', body instanceof Blob ? body.type : 'application/json')
     let response: Response
     try {
-      response = await fetch(url, { method, headers, signal, body: JSON.stringify(body) })
+      response = await fetch(url, {
+        method,
+        headers,
+        signal,
+        body: body instanceof Blob ? body : JSON.stringify(body),
+      })
     } catch (e) {
       if (signal?.aborted) throw e
       throw new ApiError(0, 'Нет подключения к серверу. Проверьте соединение.')
     }
     if (!response.ok) {
       if (response.status === 401 && token) expire()
+      if (response.status >= 500) {
+        const reason = [502, 503, 504].includes(response.status)
+          ? 'Сервер временно недоступен'
+          : 'Ошибка при обработке запроса на сервере'
+        throw new ApiError(response.status, `${reason} (HTTP ${response.status}).`)
+      }
       const info = await response.json().catch(() => null)
       const message =
-        response.status >= 500
-          ? 'Сервер недоступен. Проверьте запуск Spring Boot.'
-          : info?.detail ||
-            info?.message ||
-            (response.status === 401
-              ? 'Проверьте логин и пароль.'
-              : response.status === 404
-                ? 'Запись не найдена.'
-                : 'Не удалось выполнить запрос.')
+        info?.detail ||
+        info?.message ||
+        (response.status === 401
+          ? 'Проверьте логин и пароль.'
+          : response.status === 404
+            ? 'Запись не найдена.'
+            : 'Не удалось выполнить запрос.')
       throw new ApiError(response.status, message)
     }
     return url.endsWith('.md') ? (response.text() as Promise<T>) : response.json()
@@ -187,6 +200,10 @@ export function api(token: string, expire: () => void) {
     login: (username: string, password: string) =>
       request<{ accessToken: string; expiresIn: number }>('/api/auth/login', 'POST', { username, password }),
     me: (signal: AbortSignal) => request<User>('/api/auth/me', 'GET', undefined, signal),
+    voiceStatus: (signal: AbortSignal) =>
+      request<{ whisper: boolean }>('/api/v1/meet/voice', 'GET', undefined, signal),
+    transcribe: (body: Blob, signal: AbortSignal) =>
+      request<{ text: string }>('/api/v1/meet/voice', 'POST', body, signal),
     agentStatus: (signal: AbortSignal) =>
       request<AgentStatus[]>('/api/v1/agents/status', 'GET', undefined, signal),
     agentConfig: (id: number, signal: AbortSignal) =>
@@ -207,6 +224,8 @@ export function api(token: string, expire: () => void) {
       ])
       return { discussion, messages, decisions }
     },
+    turn: (id: number, cycle: number, text: string) =>
+      request<Discussion>(path(id) + '/meet/turn', 'POST', { cycle, text }),
     send: (id: number, text: string) => request<Message>(path(id) + '/messages', 'POST', { text }),
     action: (id: number, action: Action) => request<Discussion>(path(id) + '/' + action, 'POST'),
     participants: (id: number, agents: Agent[]) =>

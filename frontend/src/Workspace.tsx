@@ -17,12 +17,14 @@ import {
   X,
   CircleAlert,
   SquarePen,
+  AudioLines,
   SlidersHorizontal,
 } from 'lucide-react'
 import { ApiError, statuses, type Client, type User } from './api'
 import { CreateDiscussion, Modal, ProjectForm } from './Controls'
 import { AgentConfigDialog } from './AgentConfig'
 import { AgentHealth } from './AgentStatus'
+import { MeetRoom, CreateMeet } from './MeetRoom'
 import { DiscussionRoom } from './Discussion'
 import { ErrorContext, useLive } from './live'
 
@@ -51,6 +53,7 @@ export function Workspace({ client, user, token, logout }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [configure, setConfigure] = useState(false)
+  const [newMeet, setNewMeet] = useState(false)
   const [newProject, setNewProject] = useState(false)
   const searchBox = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLDivElement>(null)
@@ -219,6 +222,17 @@ export function Workspace({ client, user, token, logout }: Props) {
             <SquarePen />
             Новое обсуждение
           </button>
+          <button
+            className="new meet-launch"
+            disabled={!project || busy}
+            onClick={() => {
+              setNav(false)
+              setError('')
+              setNewMeet(true)
+            }}
+          >
+            <AudioLines /> Создать Meet
+          </button>
           <div className="field search">
             <Search />
             <input
@@ -248,7 +262,7 @@ export function Workspace({ client, user, token, logout }: Props) {
                 onClick={() => choose(d.id)}
                 title={d.title + ' · ' + statuses[d.status]}
               >
-                <MessageSquare />
+                {d.meet ? <AudioLines /> : <MessageSquare />}
                 <span>{d.title}</span>
                 <i className={'dot ' + d.status} aria-label={statuses[d.status]} />
               </button>
@@ -278,7 +292,9 @@ export function Workspace({ client, user, token, logout }: Props) {
                   <ChevronRight />
                 </>
               )}
-              <strong>{selected ? 'Обсуждение' : project ? 'Новая тема' : 'Проекты'}</strong>
+              <strong>
+                {selected?.meet ? 'Meet' : selected ? 'Обсуждение' : project ? 'Новая тема' : 'Проекты'}
+              </strong>
             </div>
             <AgentHealth client={client} />
             <div
@@ -296,9 +312,9 @@ export function Workspace({ client, user, token, logout }: Props) {
             {selected && (
               <button
                 className="icon"
-                aria-label="Детали обсуждения"
+                aria-label={selected.meet ? 'Стенограмма' : 'Детали обсуждения'}
                 aria-pressed={panel}
-                title="Детали обсуждения"
+                title={selected.meet ? 'Стенограмма' : 'Детали обсуждения'}
                 onClick={() => setPanel(!panel)}
               >
                 <PanelRight />
@@ -354,6 +370,17 @@ export function Workspace({ client, user, token, logout }: Props) {
                   }
                 />
               </main>
+            ) : detail.data?.discussion.meet && selected ? (
+              <MeetRoom
+                key={selected.id}
+                detail={detail.data}
+                client={client}
+                run={run}
+                busy={busy}
+                panel={panel}
+                togglePanel={() => setPanel(!panel)}
+                draft={scope + '.meet.' + selected.id}
+              />
             ) : detail.data && selected ? (
               <DiscussionRoom
                 key={selected.id}
@@ -372,6 +399,30 @@ export function Workspace({ client, user, token, logout }: Props) {
             )}
           </div>
         </div>
+        {project && newMeet && (
+          <CreateMeet
+            busy={busy}
+            close={() => {
+              setNewMeet(false)
+              setError('')
+            }}
+            save={(title) =>
+              run(async () => {
+                const created = await client.createDiscussion({
+                  projectId: project.id,
+                  title,
+                  meet: true,
+                  agents: ['CODEX', 'CLAUDE'],
+                  maxRounds: 2,
+                })
+                queries.setQueryData(['discussions', project.id], [created, ...(list.data || [])])
+                setNewMeet(false)
+                setSearch('')
+                choose(created.id)
+              })
+            }
+          />
+        )}
         {project && configure && (
           <AgentConfigDialog
             key={project.id}

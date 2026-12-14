@@ -35,17 +35,19 @@ public class Discussion {
     private int roundNumber;
     private int cycle;
     private boolean consensus;
+    private boolean meet;
     @Column(updatable = false)
     private Instant createdAt = Instant.now();
     private Instant updatedAt = createdAt;
 
     protected Discussion() {}
 
-    public Discussion(String title, Project project, Set<AgentType> agents, int maxRounds) {
+    public Discussion(String title, Project project, Set<AgentType> agents, int maxRounds, boolean meet) {
+        this.meet = meet;
         this.title = title;
         this.project = project;
-        this.agents = EnumSet.copyOf(agents);
-        this.maxRounds = maxRounds;
+        this.agents = meet ? EnumSet.allOf(AgentType.class) : EnumSet.copyOf(agents);
+        this.maxRounds = meet ? 2 : maxRounds;
     }
 
     private void require(DiscussionStatus first, DiscussionStatus... others) {
@@ -56,9 +58,24 @@ public class Discussion {
 
     public void changeParticipants(Set<AgentType> participants) {
         require(OPEN);
+        if (meet) throw new Conflict("Состав Meet фиксирован");
         agents.clear();
         agents.addAll(participants);
         updatedAt = Instant.now();
+    }
+
+    public boolean isMeet() { return meet; }
+
+    public Set<AgentType> speakers() {
+        if (!meet) return getAgents();
+        return Set.of(roundNumber == 1 ? AgentType.CODEX : AgentType.CLAUDE);
+    }
+
+    public void nextTurn(int expectedCycle) {
+        if (!meet || cycle != expectedCycle) throw new Conflict("Обновите встречу перед отправкой");
+        require(OPEN, IN_PROGRESS, WAITING_FOR_DECISION, PAUSED, FAILED);
+        roundNumber = 0;
+        status = OPEN;
     }
 
     public void addQuestion() {
@@ -80,14 +97,14 @@ public class Discussion {
     }
 
     public void resume(int answers) {
-        if (answers > 0 && answers < agents.size()) require(PAUSED, FAILED, WAITING_FOR_DECISION);
+        if (!meet && answers > 0 && answers < agents.size()) require(PAUSED, FAILED, WAITING_FOR_DECISION);
         else require(PAUSED, FAILED);
         status = IN_PROGRESS;
     }
 
     public void cancel() {
         require(OPEN, IN_PROGRESS, PAUSED, FAILED, WAITING_FOR_DECISION);
-        status = CANCELLED;
+        status = meet ? ENDED : CANCELLED;
     }
 
     public void finishRound(boolean agreed, boolean partial) {

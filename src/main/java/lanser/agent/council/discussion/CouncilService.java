@@ -64,7 +64,7 @@ public class CouncilService {
         var project = projects.findByIdAndOwnerId(request.projectId(), owner).orElseThrow();
         var agents = request.agents() == null ? EnumSet.allOf(AgentType.class) : request.agents();
         var discussion = discussions.save(new Discussion(request.title().strip(), project,
-                agents, request.maxRounds() == null ? 3 : request.maxRounds()));
+                agents, request.maxRounds() == null ? 3 : request.maxRounds(), Boolean.TRUE.equals(request.meet())));
         if (request.firstMessage() != null) {
             if (request.firstMessage().isBlank()) throw new IllegalArgumentException("Вопрос пуст");
             messages.save(Message.question(discussion, users.getReferenceById(owner), request.firstMessage()));

@@ -148,6 +148,73 @@ class AgentCouncilApplicationTests {
         call(put(endpoint), 404, settings);
     }
 
+    private String meet() throws Exception {
+        var result = call(post(DISCUSSIONS), 201, Map.of("projectId", project, "title", "Design", "meet", true));
+        assertTrue(result.get("meet").asBoolean());
+        assertEquals(2, result.get("maxRounds").asInt());
+        return DISCUSSIONS + "/" + result.get("id").asLong();
+    }
+
+    @Test
+    void meetTalksInOrderAndWaitsForHumanFollowUp() throws Exception {
+        var path = meet();
+        assertEquals(0, agents.calls.get());
+        var turn = Map.of("cycle", 0, "text", "Какую БД выбрать?");
+        call(post(createDiscussion() + "/meet/turn"), 409, turn);
+        call(post(path + "/meet/turn"), 202, turn);
+        var view = await(path, "WAITING_FOR_DECISION");
+        assertFalse(view.get("consensus").asBoolean());
+        assertEquals(2, agents.calls.get());
+        var history = call(get(path + "/messages"), 200, null);
+        assertEquals(1, history.at("/content/0/cycle").asInt());
+        assertEquals("CODEX", history.at("/content/1/agent").asString());
+        assertEquals("CLAUDE", history.at("/content/2/agent").asString());
+        call(post(path + "/resume"), 409, null);
+        call(post(path + "/meet/turn"), 409, turn);
+        call(post(path + "/meet/turn"), 202, Map.of("cycle", 1, "text", "Что с индексами?"));
+        view = await(path, "WAITING_FOR_DECISION");
+        assertEquals(2, view.get("cycle").asInt());
+        assertTrue(agents.prompts.peek().contains("Какую БД выбрать?"));
+        assertEquals(4, agents.calls.get());
+        call(post(path + "/decisions"), 201, Map.of("version",view.get("version").asLong(),
+                "summary","Postgres","outcome","APPROVE"));
+        await(path, "RESOLVED");
+        call(post(path + "/meet/turn"), 409, Map.of("cycle",2,"text","Late"));
+    }
+
+    @Test
+    void pauseAndResumeMeetOnlyRetriesInterruptedSpeaker() throws Exception {
+        var path = meet();
+        agents.entered = new CountDownLatch(1);
+        agents.release = new CountDownLatch(1);
+        agents.slowClaude = true;
+        call(post(path + "/meet/turn"), 202, Map.of("cycle", 0, "text", "Проверка"));
+        assertTrue(agents.entered.await(2, TimeUnit.SECONDS));
+        call(post(path + "/pause"), 200, null);
+        agents.release = null;
+        call(post(path + "/resume"), 202, null);
+        await(path, "WAITING_FOR_DECISION");
+        assertEquals(3, agents.calls.get());
+        assertEquals(3, call(get(path + "/messages"), 200, null).get("totalElements").asInt());
+    }
+
+    @Test
+    void interruptMeetReplacesActiveTurnAndEndStopsNewWork() throws Exception {
+        var path = meet();
+        agents.entered = new CountDownLatch(1);
+        agents.release = new CountDownLatch(1);
+        call(post(path + "/meet/turn"), 202, Map.of("cycle",0,"text","First"));
+        assertTrue(agents.entered.await(2, TimeUnit.SECONDS));
+        agents.release = null;
+        call(post(path + "/meet/turn"), 202, Map.of("cycle",1,"text","Second"));
+        await(path, "WAITING_FOR_DECISION");
+        var history = call(get(path + "/messages"), 200, null);
+        assertEquals(4, history.get("totalElements").asInt());
+        assertFalse(history.toString().contains("late result"));
+        assertEquals("ENDED", call(post(path + "/cancel"), 200, null).get("status").asString());
+        call(post(path + "/meet/turn"), 409, Map.of("cycle",2,"text","Third"));
+    }
+
     @Test
     void authenticatesAndPagesHistory() throws Exception {
         var path = createDiscussion();

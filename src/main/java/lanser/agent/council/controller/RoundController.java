@@ -1,5 +1,7 @@
 package lanser.agent.council.controller;
 
+import jakarta.validation.Valid;
+import lanser.agent.council.discussion.CouncilApi.MeetTurn;
 import lanser.agent.council.discussion.CouncilApi.DiscussionView;
 import lanser.agent.council.orchestration.DiscussionRunner;
 import org.springframework.http.HttpStatus;
@@ -28,6 +30,12 @@ class RoundController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     DiscussionView resume(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return runner.start(owner(jwt), id, true);
+    }
+
+    @PostMapping("/meet/turn")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    DiscussionView turn(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody MeetTurn turn) {
+        return runner.turn(owner(jwt), id, turn);
     }
 
     @PostMapping("/pause")

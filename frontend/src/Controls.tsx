@@ -224,18 +224,20 @@ export function CreateDiscussion({
 
 export function DecisionForm({
   discussion,
+  initialSummary,
   save,
   busy,
   draft,
 }: {
   discussion: Discussion
+  initialSummary?: string
   save: (input: DecisionInput) => Promise<boolean>
   busy: boolean
   draft: string
 }) {
   const [outcome, setOutcome] = useState<Outcome>('APPROVE')
   const [version] = useState(discussion.version)
-  const [summary, setSummary] = useDraft(draft + '.summary')
+  const [summary, setSummary] = useDraft(draft + '.summary', initialSummary)
   const [risks, setRisks] = useDraft(draft + '.risks')
   const [alternatives, setAlternatives] = useDraft(draft + '.alternatives')
   const options: Record<Outcome, string> = {

@@ -49,8 +49,8 @@ export function useLive(token: string) {
   return connected
 }
 
-export function useDraft(key: string) {
-  const [value, setValue] = useState(() => sessionStorage.getItem(key) || '')
+export function useDraft(key: string, initial = '') {
+  const [value, setValue] = useState(() => sessionStorage.getItem(key) ?? initial)
   function change(text: string) {
     if (text) sessionStorage.setItem(key, text)
     else sessionStorage.removeItem(key)

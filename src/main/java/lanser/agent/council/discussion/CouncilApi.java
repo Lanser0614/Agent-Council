@@ -24,7 +24,10 @@ public final class CouncilApi {
                                 @NotBlank @Size(max = 255) String title,
                                 @Size(max = 12000) String firstMessage,
                                 @Size(min = 1, max = 2) Set<@NotNull AgentType> agents,
-                                @Min(1) @Max(3) Integer maxRounds) {}
+                                @Min(1) @Max(3) Integer maxRounds, Boolean meet) {}
+
+    public record MeetTurn(@NotBlank @Size(max = 12000) String text,
+                           @NotNull @PositiveOrZero Integer cycle) {}
 
     public record Participants(@NotEmpty @Size(max = 2) Set<@NotNull AgentType> agents) {}
     public record Question(@NotBlank @Size(max = 12000) String text) {}
@@ -46,7 +49,7 @@ public final class CouncilApi {
     public record DiscussionView(long id, long projectId, String title, DiscussionStatus status,
                                  Set<AgentType> agents, int roundNumber, int maxRounds, int cycle,
                                  boolean consensus, long version, Instant createdAt, Instant updatedAt,
-                                 List<RunView> runs) {
+                                 List<RunView> runs, boolean meet) {
         public static DiscussionView from(Discussion d) {
             return from(d, List.of());
         }
@@ -54,7 +57,7 @@ public final class CouncilApi {
         static DiscussionView from(Discussion d, List<AgentRun> runs) {
             return new DiscussionView(d.getId(), d.getProject().getId(), d.getTitle(), d.getStatus(),
                     d.getAgents(), d.getRoundNumber(), d.getMaxRounds(), d.getCycle(), d.isConsensus(),
-                    d.getVersion(), d.getCreatedAt(), d.getUpdatedAt(), runs.stream().map(RunView::from).toList());
+                    d.getVersion(), d.getCreatedAt(), d.getUpdatedAt(), runs.stream().map(RunView::from).toList(), d.isMeet());
         }
     }
 

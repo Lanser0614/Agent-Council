@@ -60,6 +60,11 @@ class FakeAgents {
                 }
             }
             if (failing.contains(type)) throw new IllegalStateException("limit");
+            if (prompt.contains("Голосовая встреча.")) {
+                if (type == AgentType.CLAUDE && !prompt.contains("CODEX: Предложение Codex"))
+                    throw new AssertionError("Missing first speaker");
+                return type == AgentType.CODEX ? "Предложение Codex" : "Вывод Claude";
+            }
             if (prompt.contains("Раунд 3.")) {
                 if (!prompt.contains("Общее предложение:\nCODEX review")) throw new AssertionError(prompt);
                 var vote = """

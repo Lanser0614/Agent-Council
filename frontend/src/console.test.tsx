@@ -31,6 +31,22 @@ const d: Discussion = {
   updatedAt: '2026-12-13',
 }
 
+it('отличает ошибку завершения встречи от недоступности сервера', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ detail: 'internal error' }, { status: 500 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  vi.stubGlobal('fetch', fetch)
+  const client = api('token', vi.fn())
+  await expect(client.action(52, 'cancel')).rejects.toMatchObject({
+    status: 500,
+    message: 'Ошибка при обработке запроса на сервере (HTTP 500).',
+  })
+  await expect(client.action(52, 'cancel')).rejects.toMatchObject({
+    status: 503,
+    message: 'Сервер временно недоступен (HTTP 503).',
+  })
+})
+
 it('сохраняет вопрос после повторного входа, создание не запускает агентов', async () => {
   const u = userEvent.setup()
   const save = vi.fn().mockResolvedValue(true)

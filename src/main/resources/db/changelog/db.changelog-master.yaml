@@ -11,3 +11,9 @@ databaseChangeLog:
   - include:
       file: changes/004-agent-config.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/005-meet.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/006-discussion-status.sql
+      relativeToChangelogFile: true

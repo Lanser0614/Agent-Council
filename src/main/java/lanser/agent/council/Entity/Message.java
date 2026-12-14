@@ -39,6 +39,8 @@ public class Message {
     public static Message question(Discussion discussion, User user, String text) {
         discussion.addQuestion();
         var question = new Message(discussion, MessageAuthorType.USER, text);
+        // The user opens a Meet turn before the runner advances the cycle.
+        if (discussion.isMeet() && discussion.getRoundNumber() == 0) question.cycle++;
         question.user = user;
         return question;
     }

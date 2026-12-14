@@ -1,6 +1,8 @@
 package lanser.agent.council.orchestration;
 
 import lanser.agent.council.agent.AgentType;
+import lanser.agent.council.discussion.CouncilApi.MeetTurn;
+import lanser.agent.council.repo.UserRepository;
 import lanser.agent.council.discussion.CouncilApi.DiscussionView;
 import lanser.agent.council.entity.AgentRun;
 import lanser.agent.council.repo.AgentRunRepository;
@@ -38,9 +40,11 @@ public class RoundStore {
     private final ObjectMapper json;
     private final AgentRunRepository runs;
     private final AgentConfig config;
+    private final UserRepository users;
 
     RoundStore(DiscussionRepository discussions, ApplicationEventPublisher events, MessageRepository messages,
-               ProjectPaths paths, ObjectMapper json, AgentRunRepository runs, AgentConfig config) {
+               ProjectPaths paths, ObjectMapper json, AgentRunRepository runs, AgentConfig config, UserRepository users) {
+        this.users = users;
         this.config = config;
         this.runs = runs;
         this.discussions = discussions;
@@ -64,9 +68,14 @@ public class RoundStore {
         return discussions.findLockedByIdAndProjectOwnerId(id, owner).orElseThrow();
     }
 
-    public Start begin(long owner, long id, boolean resume, boolean atCapacity) {
+    public Start begin(long owner, long id, boolean resume, boolean atCapacity, MeetTurn turn) {
         var d = lock(owner, id);
         if (atCapacity) throw new Conflict("Уже запущены два обсуждения");
+        if (turn != null) {
+            interrupt(d);
+            d.nextTurn(turn.cycle());
+            messages.save(Message.question(d, users.getReferenceById(owner), turn.text().strip()));
+        }
         if (!messages.existsByDiscussionIdAndAuthorType(id, MessageAuthorType.USER)) {
             throw new Conflict("Сначала добавьте вопрос");
         }
@@ -74,8 +83,9 @@ public class RoundStore {
         var directory = paths.resolve(project.getProjectPath());
         // Draft questions precede the cycle increment. Paused follow-ups belong to the running cycle.
         int firstCycle = resume ? d.getCycle() - 1 : d.getCycle();
+        int questionCycle = d.isMeet() ? firstCycle + 1 : firstCycle;
         var questions = messages.findTop20ByDiscussionIdAndAuthorTypeNotOrderByIdDesc(id, MessageAuthorType.SYSTEM)
-                .stream().filter(m -> m.getAuthorType() == MessageAuthorType.USER && m.getCycle() >= firstCycle)
+                .stream().filter(m -> m.getAuthorType() == MessageAuthorType.USER && m.getCycle() >= questionCycle)
                 .map(Message::getText).collect(Collectors.joining("\n"));
         var instructions = config.prepare(directory, project.getAgentSettings(), d.getTitle() + "\n" + questions);
         var saved = resume ? answers(d) : List.<Message>of();
@@ -104,7 +114,7 @@ public class RoundStore {
 
     private void schedule(Discussion d, List<Message> saved, List<String> skills) {
         var existing = runs.current(d);
-        for (var agent : d.getAgents()) {
+        for (var agent : d.speakers()) {
             // Includes partial rounds completed before run tracking was introduced.
             if (saved.stream().anyMatch(answer -> answer.getAgent() == agent)) continue;
             var run = existing.stream().filter(r -> r.getAgent() == agent).findFirst();
@@ -151,7 +161,7 @@ public class RoundStore {
         if (successes == 0) {
             d.fail();
         } else {
-            boolean partial = successes != d.getAgents().size();
+            boolean partial = successes != d.speakers().size();
             boolean agreed = !partial && successes == 2
                     && replies.stream().allMatch(reply -> round.agrees(reply.getText(), json));
             d.finishRound(agreed, partial);
